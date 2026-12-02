@@ -159,6 +159,28 @@ function showSafetyWarningDialog(ctx, title, message, continueLabel, abortEventG
   );
 }
 
+// === Tool names ===
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+// The tool library's name (or description) for a tool number; '' if there's none or it can't be read.
+async function lookupToolName(ctx, toolNumber) {
+  if (!toolNumber) return '';
+  try {
+    const port = resolveServerPort(ctx.getSettings() || {}, ctx.getAppSettings() || {});
+    const response = await fetch(`http://localhost:${port}/api/tools`, { signal: AbortSignal.timeout(1500) });
+    if (!response.ok) return '';
+    const data = await response.json();
+    const tools = Array.isArray(data) ? data : (data && data.tools) || [];
+    const tool = tools.find(t => Number(t.toolNumber) === Number(toolNumber));
+    return tool ? String(tool.name || tool.description || '').trim() : '';
+  } catch (error) {
+    return '';
+  }
+}
+
 // === Plugin Lifecycle ===
 
 export async function onLoad(ctx) {
@@ -242,7 +264,9 @@ export async function onLoad(ctx) {
             const toolNumberMatch = afterCode.match(/^(\d+)/);
             const toolNumber = toolNumberMatch ? toolNumberMatch[1] : '';
 
-            const styledToolNumber = `<strong style="color: var(--color-accent);">T${toolNumber}</strong>`;
+            // The tool's name from the tool library, so the prompt says which bit (e.g. "T5 (1/16 down)").
+            const toolName = await lookupToolName(ctx, toolNumber);
+            const styledToolNumber = `<strong style="color: var(--color-accent);">T${toolNumber}</strong>` + (toolName ? ` <strong>(${escapeHtml(toolName)})</strong>` : '');
             const message = config.message.replace('{toolNumber}', styledToolNumber);
             showSafetyWarningDialog(ctx, config.title, message, config.continueLabel, settings.abortEventGcode);
             break;
